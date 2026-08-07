@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+      body {
+        background-color: #f1f5f9;
+        padding: 12px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      
+      .search-card {
+        background: white;
+        padding: 16px;
+        border-radius: 12px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        margin-bottom: 16px;
+      }
+
+      .star-badge {
+        color: #d97706;
+        font-weight: bold;
+        background-color: #fef3c7;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-size: 0.85rem;
+      }
+
+      /* パソコン表示（769px以上）：テーブルを表示、カードを隠す */
+      @media (min-width: 769px) {
+        .desktop-view { display: block !important; }
+        .mobile-view { display: none !important; }
+      }
+
+      /* スマホ表示（768px以下）：カードを表示、テーブルを隠す */
+      @media (max-width: 768px) {
+        .desktop-view { display: none !important; }
+        .mobile-view { display: block !important; }
+        body { padding: 8px; }
+        .search-card { padding: 12px; }
+      }
+
+      /* スマホ用カードのスタイリング */
+      .character-card {
+        background: white;
+        border-radius: 12px;
+        padding: 14px;
+        margin-bottom: 12px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      }
+
+      .character-card .card-header-custom {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+
+      .character-name {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: #0f172a;
+      }
+
+      .policy-name {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #2563eb;
+        margin-bottom: 6px;
+      }
+
+      .effect-box {
+        background-color: #f8fafc;
+        border-left: 3px solid #3b82f6;
+        padding: 8px 10px;
+        font-size: 0.85rem;
+        color: #334155;
+        border-radius: 0 6px 6px 0;
+        margin-top: 8px;
+        line-height: 1.4;
+      }
+
+      .meta-tag {
+        font-size: 0.75rem;
+        color: #64748b;
+        margin-right: 8px;
+      }
+
+      /* 陣営バッジの色分け */
+      .badge-wei { background-color: #1e40af; color: white; } /* 魏 */
+      .badge-shu { background-color: #15803d; color: white; } /* 蜀 */
+      .badge-wu { background-color: #b91c1c; color: white; }  /* 呉 */
+      .badge-other { background-color: #475569; color: white; } /* 群・その他 */
+    </style>
+  </head>
+  <body>
+    <div class="container-fluid max-width-lg">
+      <h4 class="mb-3 fw-bold text-dark">文官内政 データベース</h4>
+
+      <!-- 絞り込み・検索エリア -->
+      <div class="search-card">
+        <div class="row g-2">
+          <div class="col-12 col-md-3">
+            <input type="text" id="keyword" class="form-control" placeholder="武将・政策・効果で検索..." oninput="filterData()">
+          </div>
+          <div class="col-4 col-md-2">
+            <select id="campFilter" class="form-select" onchange="filterData()">
+              <option value="">陣営</option>
+            </select>
+          </div>
+          <div class="col-4 col-md-2">
+            <select id="starFilter" class="form-select" onchange="filterData()">
+              <option value="">星</option>
+            </select>
+          </div>
+          <div class="col-4 col-md-2">
+            <select id="typeFilter" class="form-select" onchange="filterData()">
+              <option value="">種別</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-3 text-end align-self-center mt-2 mt-md-0">
+            <small class="text-muted">件数: <span id="count" class="fw-bold text-primary">0</span> / <span id="totalCount">0</span> 件</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- スマホ用表示（カード型リスト） -->
+      <div class="mobile-view" id="mobileCardContainer">
+        <div class="text-center py-4 text-muted">データを読み込んでいます...</div>
+      </div>
+
+      <!-- パソコン用表示（テーブル） -->
+      <div class="desktop-view table-responsive bg-white rounded shadow-sm">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th>陣営</th>
+              <th>星</th>
+              <th>武将名</th>
+              <th>政策名</th>
+              <th>品質</th>
+              <th>種別</th>
+              <th>対象</th>
+              <th>系統</th>
+              <th>効果 (L1 >> L10)</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <tr><td colspan="9" class="text-center py-4 text-muted">データを読み込んでいます...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <script>
+      let allData = [];
+
+      const MOCK_DATA = [
+        { system: '堅守時間増加 徴兵時間短縮', star: 5, name: '郝昭', policy: '画地守之', camp: '魏', quality: 'S', type: '土木', target: '軍勢', effect: '軍勢の堅守持続時間が30>>60分増加する。堅守期間中は自軍全部隊の徴兵時間が7.5%>>15%短縮する。' },
+        { system: '堅守準備時間短縮 消費資源減少 徴兵資源減少', star: 5, name: '程昱', policy: '協謀完城', camp: '魏', quality: 'A', type: '土木', target: '軍勢', effect: '軍勢の堅守準備時間が15>>30短縮する。堅守期間中、部隊の消費糧食が35%>>70%減少し、徴兵の消費糧食が7.5%>>15%減少する。' },
+        { system: '建設時間短縮 建設資源減少', star: 5, name: '于禁', policy: '金城堅墨', camp: '魏', quality: 'S', type: '土木', target: '軍勢', effect: '冀州、兗州以外の軍事施設の建設所要時間が2.5%>>5%減少。冀州や兗州にある軍事施設の建設所要時間が10%>>20%減少。さらに、軍事施設建設時の資源消費が5%>>10%減少' },
+        { system: '建設資源減少 建設短縮時間 参軍', star: 5, name: '郭皇后', policy: '文德皇后', camp: '魏', quality: 'A', type: '土木', target: '分城', effect: '分城の参軍に任命すると、その分城内施設の建設時·昇級時の資源消費が10%>>20%減少。さらに、曹丕も政策実施中の場合、城内施設の建設時間·昇級時間が追加で7.5%>>15%短縮' },
+        { system: '交易効率上昇', star: 5, name: '曹丕', policy: '交易都邑', camp: '魏', quality: 'S', type: '商業', target: '軍勢', effect: '交易交換率が10%>>20%上昇する' }
+      ];
+
+      window.onload = function() {
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          google.script.run
+            .withSuccessHandler(initApp)
+            .withFailureHandler(function(err) {
+              console.error("GAS Execution Error:", err);
+              initApp(MOCK_DATA);
+            })
+            .getData();
+        } else {
+          console.warn("google.script.run is not defined. Running in preview/fallback mode.");
+          initApp(MOCK_DATA);
+        }
+      };
+
+      function initApp(data) {
+        allData = data;
+        document.getElementById('totalCount').textContent = data.length;
+        
+        setupDropdown('campFilter', 'camp');
+        setupDropdown('starFilter', 'star');
+        setupDropdown('typeFilter', 'type');
+
+        filterData();
+      }
+
+      function setupDropdown(elementId, key) {
+        const select = document.getElementById(elementId);
+        const values = [...new Set(allData.map(item => item[key]).filter(Boolean))].sort();
+        values.forEach(val => {
+          const opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = val;
+          select.appendChild(opt);
+        });
+      }
+
+      function getCampBadgeClass(camp) {
+        if (camp === '魏') return 'badge-wei';
+        if (camp === '蜀') return 'badge-shu';
+        if (camp === '呉') return 'badge-wu';
+        return 'badge-other';
+      }
+
+      function filterData() {
+        const keyword = document.getElementById('keyword').value.toLowerCase();
+        const camp = document.getElementById('campFilter').value;
+        const star = document.getElementById('starFilter').value;
+        const type = document.getElementById('typeFilter').value;
+
+        const filtered = allData.filter(item => {
+          const matchKeyword = !keyword || 
+            (item.name && item.name.toLowerCase().includes(keyword)) ||
+            (item.policy && item.policy.toLowerCase().includes(keyword)) ||
+            (item.system && item.system.toLowerCase().includes(keyword)) ||
+            (item.effect && item.effect.toLowerCase().includes(keyword));
+          
+          const matchCamp = !camp || item.camp === camp;
+          const matchStar = !star || String(item.star) === String(star);
+          const matchType = !type || item.type === type;
+
+          return matchKeyword && matchCamp && matchStar && matchType;
+        });
+
+        renderViews(filtered);
+      }
+
+      function renderViews(data) {
+        document.getElementById('count').textContent = data.length;
+
+        // 1. スマホ用カードの描画
+        const mobileContainer = document.getElementById('mobileCardContainer');
+        if (data.length === 0) {
+          mobileContainer.innerHTML = '<div class="text-center py-4 text-muted bg-white rounded">該当するデータが見つかりません</div>';
+        } else {
+          mobileContainer.innerHTML = data.map(item => `
+            <div class="character-card">
+              <div class="card-header-custom">
+                <div>
+                  <span class="badge ${getCampBadgeClass(item.camp)} me-1">${item.camp || '他'}</span>
+                  <span class="star-badge">★${item.star || ''}</span>
+                </div>
+                <div>
+                  <span class="badge bg-light text-dark border me-1">${item.type || '-'}</span>
+                  <span class="badge bg-secondary">${item.quality || '-'}</span>
+                </div>
+              </div>
+              <div class="character-name">${item.name || ''}</div>
+              <div class="policy-name">政策: ${item.policy || ''}</div>
+              <div>
+                <span class="meta-tag">対象: ${item.target || '-'}</span>
+                <span class="meta-tag">系統: ${item.system || '-'}</span>
+              </div>
+              <div class="effect-box">${item.effect || '効果情報なし'}</div>
+            </div>
+          `).join('');
+        }
+
+        // 2. パソコン用テーブルの描画
+        const tbody = document.getElementById('tableBody');
+        if (data.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">該当するデータが見つかりません</td></tr>';
+        } else {
+          tbody.innerHTML = data.map(item => `
+            <tr>
+              <td><span class="badge ${getCampBadgeClass(item.camp)}">${item.camp || '-'}</span></td>
+              <td><span class="star-badge">★${item.star || ''}</span></td>
+              <td class="fw-bold">${item.name || ''}</td>
+              <td class="text-primary fw-semibold">${item.policy || ''}</td>
+              <td>${item.quality || ''}</td>
+              <td>${item.type || ''}</td>
+              <td>${item.target || ''}</td>
+              <td><small class="text-muted">${item.system || ''}</small></td>
+              <td style="min-width: 220px;"><small>${item.effect || ''}</small></td>
+            </tr>
+          `).join('');
+        }
+      }
+    </script>
+  </body>
+</html>
